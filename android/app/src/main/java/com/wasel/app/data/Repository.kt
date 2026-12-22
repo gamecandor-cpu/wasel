@@ -6,10 +6,14 @@ import com.wasel.app.model.ConversationDto
 import com.wasel.app.model.MessageDto
 import com.wasel.app.model.RegisterBody
 import com.wasel.app.model.TestPushBody
+import com.wasel.app.model.TurnCredsDto
 import com.wasel.app.model.UserDto
 import com.wasel.app.network.ApiClient
 import com.wasel.app.network.SignalingClient
+import com.wasel.app.webrtc.CallManager
 import com.google.firebase.messaging.FirebaseMessaging
+import org.webrtc.IceCandidate
+import org.webrtc.SessionDescription
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -112,6 +116,9 @@ object Repository {
                     }
                 }
                 "call_invite" -> _incomingCalls.tryEmit(ev)
+                "offer" -> handleOffer(ev)
+                "answer" -> handleAnswer(ev)
+                "ice" -> handleIce(ev)
                 "peer_joined" -> roomPeers.value = roomPeers.value + ev.optString("peerId")
                 "peer_left" -> roomPeers.value = roomPeers.value - ev.optString("peerId")
             }
@@ -268,12 +275,15 @@ object Repository {
                         .put("callerName", me.display_name)
                 )
         )
+        ensureCallEngine(calleeId, mode)
+        CallManager.createOffer { sdp -> sendSdp("offer", calleeId, sdp) }
         refreshCalls()
         onCreated(log)
     }
 
     fun endCall(status: String = "ended") = scope.launch {
-        val log = activeCall.value ?: return@launch
+        val log = activeCall.value ?: run { CallManager.hangup(); return@launch }
+        CallManager.hangup()
         runCatching { api?.updateCall(log.id, mapOf("status" to status, "durationSeconds" to 0)) }
         signaling.send(
             JSONObject()
@@ -283,6 +293,91 @@ object Repository {
         )
         activeCall.value = null
         refreshCalls()
+    }
+
+    fun answerCall(callId: String, callerId: String, mode: String) = scope.launch {
+        ensureCallEngine(callerId, mode)
+        CallManager.markIncoming()
+        runCatching { api?.updateCall(callId, mapOf("status" to "answered")) }
+    }
+
+    private fun ensureCallEngine(peer: String, mode: String) {
+        scope.launch {
+            CallManager.ensure(appContext)
+            if (CallManager.isRunning) return@launch
+            val me = profile.value ?: return@launch
+            val creds: TurnCredsDto? = runCatching { api?.getTurnCredentials(me.id) }.getOrNull()
+            CallManager.start(
+                turnUrls = creds?.urls.orEmpty(),
+                username = creds?.username,
+                credential = creds?.credential,
+                peer = peer,
+                onLocalIce = { ice -> sendIce(peer, ice) },
+                onRemoteTrack = { /* مسار الصوت/الفيديو يُعرض افتراضياً في المتلقي */ }
+            )
+        }
+    }
+
+    private fun sendSdp(type: String, to: String, sdp: SessionDescription) {
+        signaling.send(
+            JSONObject()
+                .put("type", type)
+                .put("to", to)
+                .put(
+                    "payload",
+                    JSONObject()
+                        .put("callId", activeCall.value?.id ?: "")
+                        .put("sdpType", sdp.type.name.lowercase())
+                        .put("sdp", sdp.description)
+                )
+        )
+    }
+
+    private fun sendIce(to: String, ice: IceCandidate) {
+        signaling.send(
+            JSONObject()
+                .put("type", "ice")
+                .put("to", to)
+                .put(
+                    "payload",
+                    JSONObject()
+                        .put("callId", activeCall.value?.id ?: "")
+                        .put(
+                            "candidate",
+                            JSONObject()
+                                .put("sdpMid", ice.sdpMid)
+                                .put("sdpMLineIndex", ice.sdpMLineIndex)
+                                .put("candidate", ice.sdp)
+                        )
+                )
+        )
+    }
+
+    private fun handleOffer(ev: JSONObject) {
+        val from = ev.optString("from").ifBlank { CallManager.peerId }
+        val p = ev.optJSONObject("payload") ?: return
+        ensureCallEngine(from, p.optString("mode", "voice"))
+        CallManager.markIncoming()
+        val sdp = SessionDescription(SessionDescription.Type.OFFER, p.optString("sdp"))
+        CallManager.setRemote(sdp) { ok ->
+            if (ok) CallManager.createAnswer { answer -> sendSdp("answer", from, answer) }
+        }
+    }
+
+    private fun handleAnswer(ev: JSONObject) {
+        val p = ev.optJSONObject("payload") ?: return
+        val sdp = SessionDescription(SessionDescription.Type.ANSWER, p.optString("sdp"))
+        CallManager.setRemote(sdp) { /* جاهز لاستقبال الوسائط */ }
+    }
+
+    private fun handleIce(ev: JSONObject) {
+        val c = ev.optJSONObject("payload")?.optJSONObject("candidate") ?: return
+        val candidate = IceCandidate(
+            c.optString("sdpMid"),
+            c.optInt("sdpMLineIndex", 0),
+            c.optString("candidate")
+        )
+        CallManager.addIce(candidate)
     }
 
     fun rejectCall(callId: String, callerId: String) = scope.launch {

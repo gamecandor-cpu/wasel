@@ -1,47 +1,91 @@
-version: "3.9"
-
+# نشر الإنتاج على VPS: خادم إشارات + Postgres + Redis + coturn (TURN) + Caddy (HTTPS)
+# التشغيل من مجلد المشروع:
+#   SITE_DOMAIN=api.example.com TURN_SECRET=... docker compose -f infra/docker-compose.yml up -d --build
 services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: wasel
-      POSTGRES_USER: wasel_user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-      - ../backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-    ports:
-      - "5432:5432"
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data:/data
-    ports:
-      - "6379:6379"
-
-  coturn:
-    image: coturn/coturn:4.6
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
-
   backend:
     build:
       context: ../backend
     restart: unless-stopped
     env_file:
       - ../backend/.env
+    environment:
+      PORT: "8080"
+      NODE_ENV: production
+      DATABASE_URL: postgres://wasel:${POSTGRES_PASSWORD:-wasel_local_pass}@postgres:5432/wasel
+      REDIS_URL: redis://redis:6379
+      FIREBASE_CREDENTIALS_JSON: ${FIREBASE_CREDENTIALS_JSON:-}
+      TURN_SECRET: ${TURN_SECRET}
+      TURN_URL: turn:${TURN_REALM:-turn.example.com}:3478
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    expose:
+      - "8080"
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wasel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wasel_local_pass}
+      POSTGRES_DB: wasel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wasel -d wasel"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    # host network لكي تعمل منافذ UDP لترحيل الوسائط بين الشبكات
+    network_mode: host
+    command:
+      - -n
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${TURN_REALM:-turn.example.com}
+      - --fingerprint
+      - --lt-cred-mech
+      - --no-multicast-peers
+      - --no-loopback-peers
+      - --min-port=49152
+      - --max-port=65535
+      - --log-file=stdout
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
 
 volumes:
-  pg_data:
-  redis_data:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

@@ -83,9 +83,17 @@ fun CallsScreen() {
 @Composable
 private fun ActiveCallCard(call: CallLogDto) {
     var micOn by remember { mutableStateOf(true) }
+    val callState by CallManager.state.collectAsState()
+    val statusLabel = when (callState) {
+        CallManager.State.CONNECTED -> "متصل الآن"
+        CallManager.State.INCOMING -> "مكالمة واردة…"
+        CallManager.State.ENDED -> "انتهت المكالمة"
+        CallManager.State.OUTGOING -> "يرن الطرف الآخر…"
+        else -> "جارٍ الاتصال…"
+    }
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("جارٍ الاتصال: ${call.calleeIdOrShort()}")
+            Text("$statusLabel: ${call.calleeIdOrShort()}")
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 IconButton(onClick = { micOn = CallManager.toggleMic() }) {

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.wasel.app.data.Repository
 import com.wasel.app.fcm.FcmChannels
 import com.wasel.app.ui.WaselApp
 
@@ -21,6 +22,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FcmChannels.ensure(this)
+        intent?.takeIf { it.hasExtra("answerCall") }?.let {
+            Repository.answerCall(
+                it.getStringExtra("answerCall").orEmpty(),
+                it.getStringExtra("callerId").orEmpty(),
+                it.getStringExtra("mode") ?: "voice"
+            )
+        }
 
         val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

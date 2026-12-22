@@ -12,3 +12,7 @@ backend/firebase-service-account.json
 
 .idea/
 *.iml
+
+.deploy/
+infra/.env
+backend/.env
