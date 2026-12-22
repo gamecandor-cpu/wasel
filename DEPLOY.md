@@ -140,3 +140,18 @@ curl https://api.example.com/health
 - [ ] الإنتاج عبر HTTPS فقط (`wss` للتطبيق).
 - [ ] فعّل قياس الرسائل في Firebase Console → Cloud Messaging إن لزم، وتأكد أن الحزمة المسجلة `com.wasel.app`.
 - [ ] للإصدار النهائي من APK ابنِ توقيع **release** بدل debug.
+
+## 7) النشر الفعلي الذي تم تنفيذه
+
+| العنصر | القيمة |
+|---|---|
+| الخدمة | `wasel-signaling` (Render خطة free، منطقة oregon) |
+| رابط API/WebSocket | `https://wasel-signaling-b4w8.onrender.com` |
+| فحص الصحة | `GET /health` → `{"ok":true,"fcm":true,...}` |
+| لوحة التحكم | https://dashboard.render.com/web/srv-dckshgifngtc7396s9sg |
+| الأسرار المضبوطة | `FIREBASE_CREDENTIALS_JSON`، `TURN_SECRET` |
+
+ملاحظات التشغيل:
+- الخطة الحرة تنام بعد 15 دقيقة خمول (أول طلب يستغرق إقلاعاً بضع عشرات الثواني)؛ للمكالمات الدائمة استخدم خطة مدفوعة.
+- المستودع عام مؤقتاً لأن Render ربطه بلا تفويض GitHub App؛ لا توجد فيه أي أسرار (الملفات الحقيقية مستبعدة بـ `.gitignore`). لاحقاً: فعّل GitHub App من لوحة Render ثم أعد المستودع خاصاً.
+- بدون Postgres/Redis تعمل البيانات في الذاكرة (تُصفّر عند إعادة النشر)؛ اربط Render Postgres عند الحاجة للديمومة.
