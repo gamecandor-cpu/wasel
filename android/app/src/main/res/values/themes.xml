@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wasel_blue">#0084FF</color>
+    <color name="wasel_dark">#050505</color>
+    <color name="wasel_surface">#F0F2F5</color>
+    <color name="wasel_green">#16A34A</color>
+    <color name="wasel_red">#DC2626</color>
+    <style name="Theme.Wasel" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/wasel_blue</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Wasel.Call" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:statusBarColor">#000000</item>
+    </style>
+</resources>

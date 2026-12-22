@@ -1,0 +1,27 @@
+# Render Blueprint — الخدمة الخلفية لواصل
+# استخدمه من لوحة Render: New → Blueprint → اختر المستودع، أو من الـ API مع service مطابق.
+services:
+  - type: web
+    name: wasel-signaling
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContextDir: ./backend
+    healthCheckPath: /health
+    autoDeploy: true
+    plan: free
+    region: oregon
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # تُضع يدوياً في لوحة Render أو عبر API (قيمة سرية):
+      # محتوى ملف firebase-service-account.json كاملاً كسلسلة JSON.
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      # كلمة سر HMAC قوية لمسولات TURN المؤقتة:
+      - key: TURN_SECRET
+        sync: false
+      # اختياري: رابط Render Postgres / Upstash Redis؛ بدونهما يعمل الخادم بوضع الذاكرة المؤقتة.
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false

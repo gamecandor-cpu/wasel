@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+*.log
+.gradle/
+build/
+local.properties
+
+# Real Firebase credentials (templates tracked as *.example)
+android/app/google-services.json
+backend/firebase-service-account.json
+
+.idea/
+*.iml
